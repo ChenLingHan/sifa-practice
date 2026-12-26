@@ -20,7 +20,7 @@ nav .active:after{content:"";position:absolute;height:3px;background:currentColo
 .tools{gap:14px}.tools button{width:34px;height:36px;color:var(--text)}
 .tools svg{width:22px;height:22px}i{height:17px;width:1px;background:var(--edge)}
 .banner{position:relative;isolation:isolate;overflow:hidden;color:white;background:linear-gradient(114deg,#971327 1%,#d22127 46%,#fc563f 100%);border-radius:18px;margin:26px 0 22px;padding:33px 40px}
-.banner:after{content:"";position:absolute;inset:0;z-index:-1;background:url(great-hall.svg) right bottom / auto 100% no-repeat}
+.banner:after{content:"";position:absolute;inset:0;z-index:-1;background:url(great-hall.svg?v=5) right bottom / auto 100% no-repeat}
 h1{font-size:32px;font-weight:700;letter-spacing:2px}
 .meta em{font-style:normal}.meta{margin-top:11px;gap:17px;color:#fff0eb;font-size:15px}.meta i{background:#ffffff70;height:14px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 326px;gap:22px;align-items:start}
