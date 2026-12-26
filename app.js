@@ -1,0 +1,237 @@
+'use strict';
+const $ = s => document.querySelector(s);
+const icons = {
+ home:'M3 4h7l2 2 2-2h7v16h-7l-2 1-2-1H3zM12 6v15',
+ exam:'M15 3h3a2 2 0 0 1 2 2v15H4V5a2 2 0 0 1 2-2h3M9 2h6v4H9zM8 11h8M8 15h5',
+ wrong:'M5 3h14v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M3 17h16M9 8l5 5m0-5-5 5',
+ stars:'m12 2 3 6.5 7 1-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-1z',
+ search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+ moon:'M21 13A9 9 0 0 1 11 3a9.2 9.2 0 1 0 10 10Z',
+ sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+ order:'M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1',
+ shuffle:'M3 6h2c6 0 8 12 13 12h3m-3-3 3 3-3 3M3 18h2q2 0 4-3m6-6q2-3 4-3h2m-3-3 3 3-3 3',
+ read:'M2 12Q12-4 22 12 12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+ back:'M14.5 5 7.5 12l7 7', next:'M9 5l7 7-7 7', down:'m6 9 6 6 6-6',
+ check:'m4 12 5 5L20 6', close:'M6 6l12 12M6 18 18 6',
+ grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ chart:'M4 19v-5m7 5V5m7 14V9', reset:'M3 4v6h6M3 10a9 9 0 1 1 2 8',
+ clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v6l3 2'
+};
+function icon(name) {return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>'}
+const esc = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const Q = window.QUESTIONS.map(([stem,a,b,c,d,key],id)=>({id,stem,opts:[a,b,c,d],key,multi:key.length>1}));
+const ids=Q.map(q=>q.id), letters='ABCD', key='sifa.practice.v1', per=24;
+function shuffle(list){
+ const a=list.slice();
+ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+ return a;
+}
+const initial=()=>({mode:'order',filter:0,answers:{},draft:{},positions:{},random:shuffle(ids),wrong:[],stars:[],exam:null,dark:false});
+let state=initial(), volatile=false;
+try{Object.assign(state,JSON.parse(localStorage.getItem(key)))}catch{volatile=true}
+let view=state.exam&&!state.exam.end?'exam':'home', review, page, timer;
+const dlg=$('dialog'), nav={home:'刷题练习',exam:'模拟考试',wrong:'错题本',stars:'我的收藏'};
+function persist(){
+ try{localStorage.setItem(key,JSON.stringify(state))}catch{volatile=true}
+ if(volatile)$('footer').textContent='当前浏览器无法保存记录，请勿刷新页面';
+}
+function toast(t){$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2300)}
+function modal(title,body){
+ dlg.innerHTML='<div class="row"><h2 id="caption">'+title+'</h2><button aria-label="关闭" data-go="close">'+icon('close')+'</button></div>'+body;
+ if(!dlg.open)dlg.showModal();
+}
+function confirmBox(title,tip,action,label){
+ modal(title,'<p>'+tip+'</p><div class="end"><button class="btn" data-go="close">取消</button><button class="btn primary" data-go="'+action+'">'+label+'</button></div>')
+}
+function updateList(prop,id,include){
+ state[prop]=state[prop].filter(i=>i!==id);
+ if(include)state[prop].push(id);
+}
+const posKey=()=>state.mode+state.filter;
+function session(){
+ if(view==='exam')return state.exam;
+ if(view!=='home')return review;
+ const list=(state.mode==='shuffle'?state.random:ids).filter(i=>!state.filter||(state.filter===2)===Q[i].multi);
+ return {list,at:state.positions[posKey()]||0,answers:state.answers,draft:state.draft};
+}
+const live=()=>view==='exam'&&!state.exam.end;
+const reading=()=>view==='home'&&state.mode==='read';
+const status=(s,i)=>!s.answers[i]?'':live()?'chosen':s.answers[i]===Q[i].key?'right':'bad';
+const button=(go,label,style='',atts='')=>'<button data-go="'+go+'" class="'+style+'" '+atts+'>'+label+'</button>';
+function controls(){
+ if(view==='exam')return '<div class="bar row"><strong>'+icon('clock')+'<span id="time">'+elapsed()+'</span></strong>'+ (live()?button('submit','交卷','btn primary'):button('result','查看成绩','btn'))+'</div>';
+ if(view!=='home')return '<div class="bar row"><strong>'+icon(view)+nav[view]+' · '+review.list.length+' 题</strong>'+button('again',icon('reset')+'重新练习')+'</div>';
+ const modes={order:'顺序练习',shuffle:'随机练习',read:'背题模式'};
+ return '<div class="bar row"><div class="modes">'+Object.keys(modes).map(m=>button(m,icon(m)+modes[m],state.mode===m?'on':'','aria-pressed="'+(m===state.mode)+'"')).join('')+
+ '</div><label class="select"><select aria-label="筛选题型">'+['全部题型','单选题','多选题'].map((t,i)=>'<option value="'+i+'" '+(i===state.filter?'selected':'')+'>'+t+'</option>').join('')+'</select>'+icon('down')+'</label></div>';
+}
+function question(s){
+ const id=s.list[s.at], q=Q[id], star=state.stars.includes(id), val=s.answers[id]||'', selected=val||s.draft[id]||'';
+ const done=reading()||(!live()&&(!!val||view==='exam'));
+ const heading='<div class="row qtop"><div class="inline"><span class="tag">'+(q.multi?'多选题':'单选题')+'</span><span class="num"><b>'+(s.at+1)+'</b> / '+s.list.length+'</span></div>'+
+ button('star',icon('stars')+(star?'已收藏':'收藏'),star?'gold':'','aria-pressed="'+star+'"')+'</div>';
+ const choices=q.opts.map((o,i)=>{
+  const ch=letters[i], chosen=selected.includes(ch)&&!reading(), ok=q.key.includes(ch);
+  const css=done?(ok?'right':chosen?'bad':''):chosen?'chosen':'';
+  return button('pick'+ch,'<span class="letter">'+ch+'</span><span>'+esc(o)+'</span>'+(css?icon(css==='bad'?'close':'check'):''),'choice '+css+(q.multi?' multi':''),'aria-pressed="'+chosen+'" '+(done?'disabled':''));
+ }).join('');
+ let result='';
+ if(done){
+   const correct=val===q.key;
+   result='<div role="status" class="feedback '+(reading()?'chosen':correct?'right':'bad')+'">'+(reading()?'':correct?'回答正确　':(val?'你的答案 '+val:'未作答')+'　')+'正确答案 <b>'+q.key+'</b></div>';
+ }else if(q.multi)result='<div class="hint">'+(live()?'可选择多个选项，交卷前可修改。':'选择所有正确选项后，点击「确认答案」。')+'</div>';
+ const last=s.at===s.list.length-1;
+ const next=q.multi&&!done&&!live()?button('judge','确认答案','btn primary',!selected?'disabled':''):button('next',last?(view==='exam'?(live()?'交卷':'查看成绩'):'本轮小结'):'下一题'+icon('next'),'btn primary');
+ return '<article class="card">'+controls()+'<div class="body">'+heading+'<h2 class="stem">'+esc(q.stem).replace(/（\s+）/g,'（　　）')+'</h2><div class="choices">'+choices+'</div>'+result+
+ '<div class="actions row">'+button('prev',icon('back')+'上一题','btn',!s.at?'disabled':'')+
+ (q.multi&&!done&&!live()?button('next','跳过'):!live()&&!reading()&&view!=='exam'&&done?button('retry',icon('reset')+'重做本题'):button('card',icon('grid')+'答题卡','mobile'))+next+'</div></div></article>';
+}
+function stats(s){
+ const total=s.list.length, n=s.list.filter(i=>s.answers[i]).length;
+ const ok=s.list.filter(i=>status(s,i)==='right').length;
+ return {total,n,ok,accuracy:n?Math.round(ok/n*100)+'%':'—',pct:Math.round(n/total*100)};
+}
+function progress(s){
+ const {total,n,ok,accuracy,pct}=stats(s);
+ const counts=live()?[[n,'已答'],[total-n,'未答'],[pct+'%','完成率']]:[[ok,'答对','green'],[n-ok,'答错','red'],[accuracy,'正确率']];
+ return '<section class="card side"><div class="row"><h3>'+icon('chart')+(view==='exam'?'考试进度':'练习进度')+'</h3>'+(view==='home'?button('reset',icon('reset')+'重置','small'):'')+'</div>'+
+ '<div class="row meter"><span>已答 <b>'+n+'</b> / '+total+'</span><b>'+pct+'%</b></div><div class="track"><div style="width:'+n/total*100+'%"></div></div>'+
+ '<div class="numbers">'+counts.map(([v,t,c])=>'<div><b class="'+(c||'')+'">'+v+'</b>'+t+'</div>').join('')+'</div></section>';
+}
+function grid(s){
+ const total=s.list.length;
+ const p=page??Math.floor(s.at/per), max=Math.ceil(total/per);
+ return '<div class="row"><h3>'+icon('grid')+'答题卡</h3><div class="pager">'+button('less',icon('back'),'','aria-label="上一页" '+(!p?'disabled':''))+(p+1)+' / '+max+button('more',icon('next'),'','aria-label="下一页" '+(p===max-1?'disabled':''))+'</div></div><div class="grid">'+
+ s.list.slice(per*p,per*(p+1)).map((i,k)=>{const j=k+p*per;return button('at'+j,j+1,status(s,i)+(s.at===j?' current':''),s.at===j?'aria-current="step"':'')}).join('')+'</div>'+
+ '<div class="legend"><span>当前</span>'+(live()?'<span class="chosen">已答</span>':'<span class="right">答对</span><span class="bad">答错</span>')+'<span>未答</span></div>';
+}
+function render(){
+ document.documentElement.classList.toggle('dark',state.dark);
+ $('nav').innerHTML=Object.entries(nav).map(([k,t])=>button(k,icon(k)+t,k===view?'active':'',k===view?'aria-current="page"':'')).join('');
+ $('.tools button').innerHTML=icon('search');$('.tools button:last-child').innerHTML=icon(state.dark?'sun':'moon');
+ const s=session();
+ if(!s?.list.length){
+  const empty=view==='exam'?['模拟考试','随机抽取 80 道单选题和 20 道多选题，每题 1 分。<br>不限时，交卷后统一判分，多选题须全部选对。','start','开始考试']:view==='stars'?['暂无收藏','点击题目右上角的星标，稍后可以在这里集中复习。','home','去练习']:['暂无错题','答错的题目会自动收录，重新答对后移出错题本。','home','去练习'];
+  $('#stage').innerHTML='<section class="card empty">'+icon(view)+'<h2>'+empty[0]+'</h2><p>'+empty[1]+'</p>'+button(empty[2],empty[3],'btn primary')+'</section>';
+ }else{
+  $('#stage').innerHTML='<div class="layout">'+question(s)+'<aside>'+progress(s)+'<section class="card side sheet">'+grid(s)+'</section></aside></div>';
+ }
+ persist();
+}
+
+function jump(n){
+ const s=session();
+ if(!s||n<0||n>=s.list.length)return;
+ if(view==='home')state.positions[posKey()]=n;
+ else s.at=n;
+ page=null;
+ render();
+ if($('article').getBoundingClientRect().top<0)$('article').scrollIntoView({block:'start'});
+}
+function openView(v){
+ view=v;page=null;
+ if(v==='wrong'||v==='stars')review={list:state[v].slice().reverse(),at:0,answers:{},draft:{}};
+ render();window.scrollTo(0,0);
+}
+function record(s,id,value){
+ s.answers[id]=value;delete s.draft[id];
+ updateList('wrong',id,value!==Q[id].key);
+ if(view!=='home'&&state.answers[id])state.answers[id]=value;
+}
+function elapsed(){
+ const e=state.exam,t=Math.floor(((e.end||Date.now())-e.start)/1000);
+ return [Math.floor(t/60),t%60].map(n=>String(n).padStart(2,'0')).join(':');
+}
+setInterval(()=>{if($('#time')&&live())$('#time').textContent=elapsed()},1000);
+function summary(){
+ const s=session(), {total,n,ok,accuracy}=stats(s);
+ const missed=s.list.findIndex(i=>!s.answers[i]),bad=s.list.findIndex(i=>status(s,i)==='bad');
+ if(view==='exam'){
+  modal('模拟考试成绩','<div class="score">'+ok+' <small>/ 100 分</small></div><p>答对 '+ok+' 题，答错 '+(n-ok)+' 题，未答 '+(total-n)+' 题。<br>用时 '+elapsed()+'，答错的题目已加入错题本。</p><div class="end">'+button('at'+(bad>=0?bad:missed>=0?missed:0),'查看试卷','btn')+button('newexam','再考一次','btn primary')+'</div>');return;
+ }
+ modal('本轮小结','<p>已答 '+n+' / '+total+' 题，答对 '+ok+' 题，正确率 '+accuracy+'。</p><div class="end">'+button('close','返回','btn')+(missed>=0?button('at'+missed,'继续未答题','btn primary'):button('wrong','查看错题本','btn primary'))+'</div>');
+}
+function search(value){
+ const query=value.trim().toLowerCase();
+ const results=Q.filter(q=>[q.stem,...q.opts].some(t=>t.toLowerCase().includes(query))||String(q.id+1)===query);
+ $('.results').innerHTML='<p>共 '+results.length+' 道题</p>'+results.map(q=>button('find'+q.id,'<b>'+(q.id+1)+'</b><span>'+esc(q.stem)+'</span>')).join('');
+}
+function act(a){
+ const s=session(), id=s?.list[s.at], q=Q[id];
+ if(a==='theme'){state.dark=!state.dark;return render()}
+ if(a==='close')return dlg.close();
+ if(a==='search'){
+  modal('搜索题库','<input type="search" aria-label="搜索题目" placeholder="输入题干、选项关键词或题号"><div class="results"></div>');
+  $('input').oninput=e=>search(e.target.value);search('');$('input').focus();return;
+ }
+ if(a==='less'||a==='more'){
+   page=(page??Math.floor(s.at/per))+(a==='less'?-1:1);
+   if(dlg.open) $('.popup').innerHTML=grid(s);else $('.sheet').innerHTML=grid(s);return;
+ }
+ if(dlg.open)dlg.close();
+ if(Object.hasOwn(nav,a))return openView(a);
+ if(a.startsWith('find')){view='home';state.mode='order';state.filter=0;return jump(+a.slice(4))}
+ if(a==='start'){
+  const sample=(multi,n)=>shuffle(ids.filter(i=>Q[i].multi===multi)).slice(0,n);
+  state.exam={list:[...sample(false,80),...sample(true,20)],at:0,answers:{},draft:{},start:Date.now(),end:null};
+  return openView('exam');
+ }
+ if(!q)return;
+ if(a==='card')return modal('跳转题目','<div class="popup">'+grid(s)+'</div>');
+ if(a.startsWith('at'))return jump(+a.slice(2));
+ if(a==='prev')return jump(s.at-1);
+ if(a==='next'){
+  if(s.at+1<s.list.length)return jump(s.at+1);
+  if(live())return act('submit');
+  if(reading())return jump(0);
+  return summary();
+ }
+ if(a==='result')return summary();
+ if(a==='newexam')return confirmBox('再考一次','开始新考试将替换本次试卷及成绩，错题本会保留。','start','开始考试');
+ if(a==='submit')return confirmBox('确认交卷？','还有 '+(s.list.length-stats(s).n)+' 道题未答。交卷后未作答的题目不得分。','finish','确认交卷');
+ if(a==='finish'&&live()){
+   s.end=Date.now();
+   for(const i of s.list)if(s.answers[i])updateList('wrong',i,s.answers[i]!==Q[i].key);
+   render();return summary();
+ }
+ if(a==='again')return openView(view);
+ if(a==='reset')return confirmBox('重置练习进度？','全部题型的练习记录将被清空。错题本、收藏和模拟考试记录会保留。','clear','确认重置');
+ if(a==='clear'){
+  Object.assign(state,{answers:{},draft:{},positions:{},random:shuffle(ids)});return openView('home');
+ }
+ if(a==='star'){
+  const on=!state.stars.includes(id);updateList('stars',id,on);
+  if(!on&&view==='stars'){review.list.splice(s.at,1);review.at=Math.max(0,Math.min(s.at,review.list.length-1));page=null}
+  toast(on?'已加入我的收藏':'已取消收藏');
+ }else if(['order','read','shuffle'].includes(a)){
+  if(a==='shuffle'&&state.mode===a){state.random=shuffle(ids);for(let n=0;n<3;n++)delete state.positions['shuffle'+n];toast('已重新打乱题序')}
+  state.mode=a;page=null;
+ }else if(a==='retry'&&view!=='exam'){delete s.answers[id];delete s.draft[id]}
+ else if(!reading()&&(live()||(view!=='exam'&&!s.answers[id]))){
+  if(a.startsWith('pick')){
+   const ch=a.slice(-1),old=(live()?s.answers:s.draft)[id]||'';
+   const val=!q.multi?ch:old.includes(ch)?old.replace(ch,''):[...old,ch].sort().join('');
+   if(live())s.answers[id]=val;
+   else if(q.multi)s.draft[id]=val;
+   else record(s,id,val);
+  }else if(a==='judge'&&s.draft[id])record(s,id,s.draft[id]);
+ }
+ render();
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button[data-go]');
+ if(b&&!b.disabled)act(b.dataset.go);
+});
+document.addEventListener('change',e=>{
+ if(e.target.matches('select')){state.filter=Number(e.target.value);page=null;render()}
+});
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||dlg.open||e.target.matches('select,input')||!$('article'))return;
+ let k=e.key.toUpperCase();
+ if('1234'.includes(k))k=letters[+k-1];
+ if(/^[ABCD]$/.test(k))act('pick'+k);
+ if(k==='ARROWLEFT')act('prev');
+ if(k==='ARROWRIGHT')act('next');
+ if(k==='ENTER'&&!e.target.closest('button'))$('.actions .primary')?.click();
+});
+render();
