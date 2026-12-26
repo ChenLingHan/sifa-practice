@@ -1,6 +1,8 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const icons = {
+ trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
+ history:'M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l4 2',
  home:'M3 4h7l2 2 2-2h7v16h-7l-2 1-2-1H3zM12 6v15',
  exam:'M15 3h3a2 2 0 0 1 2 2v15H4V5a2 2 0 0 1 2-2h3M9 2h6v4H9zM8 11h8M8 15h5',
  wrong:'M5 3h14v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M3 17h16M9 8l5 5m0-5-5 5',
@@ -26,17 +28,40 @@ function shuffle(list){
  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
  return a;
 }
-const initial=()=>({mode:'order',filter:0,answers:{},draft:{},positions:{},random:shuffle(ids),wrong:[],stars:[],exam:null,dark:false});
+const initial=()=>({mode:'order',filter:0,answers:{},draft:{},positions:{},random:shuffle(ids),wrong:[],stars:[],exam:null,history:[],dark:false});
 let state=initial(), volatile=false;
 try{Object.assign(state,JSON.parse(localStorage.getItem(key)))}catch{volatile=true}
-let view=state.exam&&!state.exam.end?'exam':'home', review, page, timer;
-const dlg=$('dialog'), nav={home:'刷题练习',exam:'模拟考试',wrong:'错题本',stars:'我的收藏'};
-function persist(){
- try{localStorage.setItem(key,JSON.stringify(state))}catch{volatile=true}
- if(volatile)$('footer').textContent='当前浏览器无法保存记录，请勿刷新页面';
+// Transfer the previous version's last submitted paper into the archive once.
+if(state.exam?.end){
+ if(!state.history.some(e=>e.start===state.exam.start))state.history.unshift({...state.exam,at:0});
+ state.exam=null;
 }
+let examPaper=state.exam, view=examPaper?'exam':'home', review, page, timer;
+const dlg=$('dialog'), nav={home:'刷题练习',exam:'模拟考试',wrong:'错题本',stars:'我的收藏'};
+let lastSaved=JSON.stringify(state);
+function persist(){
+ try{
+  const data=JSON.stringify(state);
+  if(data!==lastSaved||!initialized){localStorage.setItem(key,data);lastSaved=data}
+  volatile=false;
+ }catch{volatile=true}
+ $('footer').textContent=volatile?'当前浏览器无法保存记录，请勿刷新页面':'学习记录仅保存在当前浏览器';
+}
+let initialized=false;
+window.addEventListener('storage',e=>{
+ if(e.key!==key||!e.newValue)return;
+ const next=JSON.parse(e.newValue);
+ if(!Array.isArray(next.history))return;
+ state=next;lastSaved=e.newValue;
+ if(examPaper?.end){
+  if(!state.history.some(item=>item.start===examPaper.start))examPaper=null;
+ }else if(examPaper)examPaper=state.exam;
+ if(dlg.open&&!dlg.classList.contains('finder'))dlg.close();
+ page=null;render();
+});
 function toast(t){$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2300)}
-function modal(title,body){
+function modal(title,body,kind=''){
+ dlg.className=kind;
  dlg.innerHTML='<div class="row"><h2 id="caption">'+title+'</h2><button aria-label="关闭" data-go="close">'+icon('close')+'</button></div>'+body;
  if(!dlg.open)dlg.showModal();
 }
@@ -49,17 +74,17 @@ function updateList(prop,id,include){
 }
 const posKey=()=>state.mode+state.filter;
 function session(){
- if(view==='exam')return state.exam;
+ if(view==='exam')return examPaper;
  if(view!=='home')return review;
  const list=(state.mode==='shuffle'?state.random:ids).filter(i=>!state.filter||(state.filter===2)===Q[i].multi);
  return {list,at:state.positions[posKey()]||0,answers:state.answers,draft:state.draft};
 }
-const live=()=>view==='exam'&&!state.exam.end;
+const live=()=>view==='exam'&&!!examPaper&&!examPaper.end;
 const reading=()=>view==='home'&&state.mode==='read';
-const status=(s,i)=>!s.answers[i]?'':live()?'chosen':s.answers[i]===Q[i].key?'right':'bad';
+const status=(s,i)=>!s.answers[i]?'':s===state.exam&&!s.end?'chosen':s.answers[i]===Q[i].key?'right':'bad';
 const button=(go,label,style='',atts='')=>'<button data-go="'+go+'" class="'+style+'" '+atts+'>'+label+'</button>';
 function controls(){
- if(view==='exam')return '<div class="bar row"><strong>'+icon('clock')+'<span id="time">'+elapsed()+'</span></strong>'+ (live()?button('submit','交卷','btn primary'):button('result','查看成绩','btn'))+'</div>';
+ if(view==='exam')return '<div class="bar row exam-bar">'+button('exam',icon('back')+'考试记录')+'<strong>'+icon('clock')+'<span id="time">'+elapsed()+'</span></strong>'+ (live()?button('submit','交卷','btn primary'):button('result','查看成绩','btn'))+'</div>';
  if(view!=='home')return '<div class="bar row"><strong>'+icon(view)+nav[view]+' · '+review.list.length+' 题</strong>'+button('again',icon('reset')+'重新练习')+'</div>';
  const modes={order:'顺序练习',shuffle:'随机练习',read:'背题模式'};
  return '<div class="bar row"><div class="modes">'+Object.keys(modes).map(m=>button(m,icon(m)+modes[m],state.mode===m?'on':'','aria-pressed="'+(m===state.mode)+'"')).join('')+
@@ -110,13 +135,15 @@ function render(){
  $('nav').innerHTML=Object.entries(nav).map(([k,t])=>button(k,icon(k)+t,k===view?'active':'',k===view?'aria-current="page"':'')).join('');
  $('.tools button').innerHTML=icon('search');$('.tools button:last-child').innerHTML=icon(state.dark?'sun':'moon');
  const s=session();
- if(!s?.list.length){
-  const empty=view==='exam'?['模拟考试','随机抽取 80 道单选题和 20 道多选题，每题 1 分。<br>不限时，交卷后统一判分，多选题须全部选对。','start','开始考试']:view==='stars'?['暂无收藏','点击题目右上角的星标，稍后可以在这里集中复习。','home','去练习']:['暂无错题','答错的题目会自动收录，重新答对后移出错题本。','home','去练习'];
+ if(view==='exam'&&!s){
+  $('#stage').innerHTML=examHub();
+ }else if(!s?.list.length){
+  const empty=view==='stars'?['暂无收藏','点击题目右上角的星标，稍后可以在这里集中复习。','home','去练习']:['暂无错题','答错的题目会自动收录，重新答对后移出错题本。','home','去练习'];
   $('#stage').innerHTML='<section class="card empty">'+icon(view)+'<h2>'+empty[0]+'</h2><p>'+empty[1]+'</p>'+button(empty[2],empty[3],'btn primary')+'</section>';
  }else{
   $('#stage').innerHTML='<div class="layout">'+question(s)+'<aside>'+progress(s)+'<section class="card side sheet">'+grid(s)+'</section></aside></div>';
  }
- persist();
+ persist();initialized=true;
 }
 
 function jump(n){
@@ -128,7 +155,8 @@ function jump(n){
  render();
  if($('article').getBoundingClientRect().top<0)$('article').scrollIntoView({block:'start'});
 }
-function openView(v){
+function openView(v,paper=null){
+ examPaper=paper;
  view=v;page=null;
  if(v==='wrong'||v==='stars')review={list:state[v].slice().reverse(),at:0,answers:{},draft:{}};
  render();window.scrollTo(0,0);
@@ -138,32 +166,113 @@ function record(s,id,value){
  updateList('wrong',id,value!==Q[id].key);
  if(view!=='home'&&state.answers[id])state.answers[id]=value;
 }
-function elapsed(){
- const e=state.exam,t=Math.floor(((e.end||Date.now())-e.start)/1000);
+function elapsed(e=examPaper){
+ const t=Math.max(0,Math.floor(((e.end||Date.now())-e.start)/1000));
  return [Math.floor(t/60),t%60].map(n=>String(n).padStart(2,'0')).join(':');
 }
 setInterval(()=>{if($('#time')&&live())$('#time').textContent=elapsed()},1000);
+const examDate=ms=>new Date(ms).toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+function examHub(){
+ const current=state.exam, count=state.history.length;
+ const heading=current?'进行中的考试':'模拟考试';
+ const tip=current?'已答 '+stats(current).n+' / '+current.list.length+' 题 · 开始于 '+examDate(current.start):'随机抽取 80 道单选题和 20 道多选题，每题 1 分。不限时，多选题须全部选对。';
+ const rows=state.history.map(e=>{
+  const {total,n,ok}=stats(e);
+  return '<div class="attempt"><div class="points"><b>'+ok+'</b> 分</div><div class="attempt-meta"><strong>'+examDate(e.end)+'</strong>'+
+   '<span>用时 '+elapsed(e)+'<i></i>答对 '+ok+'　答错 '+(n-ok)+'　未答 '+(total-n)+'</span></div>'+
+   '<div class="inline">'+button('paper:'+e.start,'查看试卷'+icon('next'),'btn')+
+   button('remove:'+e.start,icon('trash')+'删除','remove','aria-label="删除 '+examDate(e.end)+' 的考试记录"')+'</div></div>';
+ }).join('');
+ return '<section class="card intro"><div><h2>'+icon('exam')+heading+'</h2><p>'+tip+'</p></div>'+
+  button(current?'resume':'start',(current?'继续考试':'开始考试')+icon('next'),'btn primary')+'</section>'+
+  '<section class="card archive"><div class="row"><h3>'+icon('history')+'考试记录 <small>'+count+' 次</small></h3>'+
+  (count?button('purge',icon('trash')+'清空记录','small'):'')+'</div>'+
+  (rows||'<div class="no-data">'+icon('history')+'<strong>暂无考试记录</strong><span>交卷后可在这里查看成绩和逐题作答</span></div>')+'</section>';
+}
+function deleteRecords(id){
+ const previous=state.history;
+ state.history=id===null?[]:previous.filter(e=>e.start!==id);
+ persist();
+ if(volatile){state.history=previous;return toast('删除未保存，请稍后重试')}
+ openView('exam');toast(id===null?'考试记录已清空':'已删除该次考试记录');
+}
 function summary(){
  const s=session(), {total,n,ok,accuracy}=stats(s);
  const missed=s.list.findIndex(i=>!s.answers[i]),bad=s.list.findIndex(i=>status(s,i)==='bad');
  if(view==='exam'){
-  modal('模拟考试成绩','<div class="score">'+ok+' <small>/ 100 分</small></div><p>答对 '+ok+' 题，答错 '+(n-ok)+' 题，未答 '+(total-n)+' 题。<br>用时 '+elapsed()+'，答错的题目已加入错题本。</p><div class="end">'+button('at'+(bad>=0?bad:missed>=0?missed:0),'查看试卷','btn')+button('newexam','再考一次','btn primary')+'</div>');return;
+  modal('模拟考试成绩','<div class="score">'+ok+' <small>/ '+total+' 分</small></div><p>答对 '+ok+' 题，答错 '+(n-ok)+' 题，未答 '+(total-n)+' 题。<br>用时 '+elapsed()+' · '+(volatile?'保存失败，请勿刷新页面':'已保存至考试记录')+'</p><div class="end report">'+button('exam','考试记录')+button('at'+(bad>=0?bad:missed>=0?missed:0),'查看试卷','btn')+button(state.exam?'resume':'start',state.exam?'继续考试':'再考一次','btn primary')+'</div>');return;
  }
  modal('本轮小结','<p>已答 '+n+' / '+total+' 题，答对 '+ok+' 题，正确率 '+accuracy+'。</p><div class="end">'+button('close','返回','btn')+(missed>=0?button('at'+missed,'继续未答题','btn primary'):button('wrong','查看错题本','btn primary'))+'</div>');
 }
-function search(value){
- const query=value.trim().toLowerCase();
- const results=Q.filter(q=>[q.stem,...q.opts].some(t=>t.toLowerCase().includes(query))||String(q.id+1)===query);
- $('.results').innerHTML='<p>共 '+results.length+' 道题</p>'+results.map(q=>button('find'+q.id,'<b>'+(q.id+1)+'</b><span>'+esc(q.stem)+'</span>')).join('');
+const finder={value:'',type:0,offset:0,limit:10};
+function highlight(text,term){
+ if(!term)return esc(text);
+ const source=text.toLowerCase();
+ let from=0,out='',i;
+ while((i=source.indexOf(term,from))!==-1){
+  out+=esc(text.slice(from,i))+'<mark>'+esc(text.slice(i,i+term.length))+'</mark>';
+  from=i+term.length;
+ }
+ return out+esc(text.slice(from));
 }
+function showMatches(){
+ const query=finder.value.trim().toLowerCase();
+ const num=query.match(/^(?:第\s*|#)?(\d+)\s*题?$/);
+ const list=[];
+ for(const q of Q){
+  if(finder.type&&q.multi!==(finder.type===2))continue;
+  const exact=num&&Number(num[1])===q.id+1;
+  const inStem=q.stem.toLowerCase().includes(query);
+  const option=query?q.opts.findIndex(t=>t.toLowerCase().includes(query)):-1;
+  if(!exact&&!inStem&&option<0)continue;
+  list.push({q,exact,option,rank:exact?0:inStem?1:2});
+ }
+ list.sort((a,b)=>a.rank-b.rank);
+ const {offset,limit}=finder, count=list.length;
+ $('.match-count').textContent='共 '+count+' 题';
+ $('.wipe').hidden=!finder.value;
+ document.querySelectorAll('.scope button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===finder.type)));
+ const box=$('.results');
+ box.innerHTML=list.slice(offset,offset+limit).map(({q,exact,option})=>{
+  const tag='<span class="match-id'+(exact?' exact':'')+'">#'+(q.id+1)+'</span><span class="kind '+(q.multi?'many':'')+'">'+(q.multi?'多选':'单选')+'</span>';
+  const preview=option<0?'':'<span class="option-hit">选项 '+letters[option]+' · '+highlight(q.opts[option],query)+'</span>';
+  return button('find'+q.id,'<span class="match-copy"><span class="match-meta">'+tag+'</span><span class="match-stem">'+highlight(q.stem.replace(/（\s+）/g,'（　）'),query)+'</span>'+preview+'</span>'+icon('next'),'hit');
+ }).join('')||'<div class="no-data">'+icon('search')+'<strong>没有找到相关题目</strong><span>试试更短的关键词，或切换题型</span>'+button('wipeAll','重置搜索','btn')+'</div>';
+ box.scrollTop=0;
+ $('.find-pages').innerHTML=count>limit?button('prior',icon('back'),'','aria-label="上一页" '+(!offset?'disabled':''))+
+  (offset/limit+1)+' / '+Math.ceil(count/limit)+button('later',icon('next'),'','aria-label="下一页" '+(offset+limit>=count?'disabled':'')):'';
+}
+function showFinder(){
+ modal('搜索题库','<div class="query">'+icon('search')+'<input id="query" type="text" autocomplete="off" enterkeyhint="search" aria-label="搜索题目" placeholder="输入题干、选项关键词或题号">'+button('wipe',icon('close'),'wipe','aria-label="清除关键词"')+'</div>'+
+ '<div class="row filters"><div class="scope">'+['全部','单选题','多选题'].map((t,i)=>button('scope'+i,t)).join('')+'</div><span class="match-count" role="status"></span></div>'+
+ '<div class="results"></div><div class="row find-foot"><span class="key-tips"><kbd>↑</kbd><kbd>↓</kbd> 选择　<kbd>Enter</kbd> 打开</span><div class="pager find-pages"></div></div>','finder');
+ const field=$('#query');
+ field.value=finder.value;
+ field.oninput=()=>{finder.value=field.value;finder.offset=0;showMatches()};
+ showMatches();field.focus();field.select();
+}
+dlg.addEventListener('keydown',e=>{
+ if(!dlg.classList.contains('finder')||e.isComposing||e.keyCode===229)return;
+ const field=$('#query'),hits=[...dlg.querySelectorAll('.hit')],i=hits.indexOf(e.target);
+ if(e.target!==field&&i<0)return;
+ if(e.key==='Enter'&&e.target===field){e.preventDefault();hits[0]?.click();return}
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+  e.preventDefault();
+  const n=e.key==='ArrowDown'?Math.min(i+1,hits.length-1):i-1;
+  (hits[n]||field).focus();
+ }
+});
 function act(a){
  const s=session(), id=s?.list[s.at], q=Q[id];
  if(a==='theme'){state.dark=!state.dark;return render()}
  if(a==='close')return dlg.close();
- if(a==='search'){
-  modal('搜索题库','<input type="search" aria-label="搜索题目" placeholder="输入题干、选项关键词或题号"><div class="results"></div>');
-  $('input').oninput=e=>search(e.target.value);search('');$('input').focus();return;
+ if(a==='search')return showFinder();
+ if(a==='wipe'||a==='wipeAll'){
+  if(a==='wipeAll')finder.type=0;
+  const field=$('#query');field.value='';field.oninput();field.focus();return;
  }
+ if(a.startsWith('scope')){finder.type=+a.slice(-1);finder.offset=0;return showMatches()}
+ if(a==='prior'||a==='later'){finder.offset+=(a==='prior'?-1:1)*finder.limit;return showMatches()}
  if(a==='less'||a==='more'){
    page=(page??Math.floor(s.at/per))+(a==='less'?-1:1);
    if(dlg.open) $('.popup').innerHTML=grid(s);else $('.sheet').innerHTML=grid(s);return;
@@ -171,10 +280,20 @@ function act(a){
  if(dlg.open)dlg.close();
  if(Object.hasOwn(nav,a))return openView(a);
  if(a.startsWith('find')){view='home';state.mode='order';state.filter=0;return jump(+a.slice(4))}
+ if(a==='resume'||(a==='start'&&state.exam))return openView('exam',state.exam);
+ if(a==='purge')return confirmBox('清空全部考试记录？','将永久删除 '+state.history.length+' 次已交卷的成绩和试卷。进行中的考试、错题本和收藏不受影响。','eraseAll','确认清空');
+ if(a==='eraseAll')return deleteRecords(null);
+ if(/^(paper|remove|erase):\d+$/.test(a)){
+  const [op,stamp]=a.split(':'),item=state.history.find(e=>e.start===Number(stamp));
+  if(!item)return openView('exam');
+  if(op==='paper')return openView('exam',{...item,at:0});
+  if(op==='remove')return confirmBox('删除这次考试记录？',examDate(item.end)+' · '+stats(item).ok+' 分<br>删除后无法恢复这次成绩和试卷。错题本与收藏不受影响。','erase:'+stamp,'确认删除');
+  return deleteRecords(item.start);
+ }
  if(a==='start'){
   const sample=(multi,n)=>shuffle(ids.filter(i=>Q[i].multi===multi)).slice(0,n);
   state.exam={list:[...sample(false,80),...sample(true,20)],at:0,answers:{},draft:{},start:Date.now(),end:null};
-  return openView('exam');
+  return openView('exam',state.exam);
  }
  if(!q)return;
  if(a==='card')return modal('跳转题目','<div class="popup">'+grid(s)+'</div>');
@@ -187,10 +306,11 @@ function act(a){
   return summary();
  }
  if(a==='result')return summary();
- if(a==='newexam')return confirmBox('再考一次','开始新考试将替换本次试卷及成绩，错题本会保留。','start','开始考试');
  if(a==='submit')return confirmBox('确认交卷？','还有 '+(s.list.length-stats(s).n)+' 道题未答。交卷后未作答的题目不得分。','finish','确认交卷');
  if(a==='finish'&&live()){
    s.end=Date.now();
+   state.history.unshift({...s,at:0});
+   state.exam=null;
    for(const i of s.list)if(s.answers[i])updateList('wrong',i,s.answers[i]!==Q[i].key);
    render();return summary();
  }
