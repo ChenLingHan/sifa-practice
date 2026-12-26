@@ -78,7 +78,7 @@ function question(s){
  let result='';
  if(done){
    const correct=val===q.key;
-   result='<div role="status" class="feedback '+(reading()?'chosen':correct?'right':'bad')+'">'+(reading()?'':correct?'回答正确　':(val?'你的答案 '+val:'未作答')+'　')+'正确答案 <b>'+q.key+'</b></div>';
+   result='<div role="status" class="feedback '+(reading()?'chosen':correct?'right':'bad')+'">'+(reading()?'':correct?'回答正确　':(val?'回答错误　你的答案 '+val:'未作答')+'　')+'正确答案 <b>'+q.key+'</b></div>';
  }else if(q.multi)result='<div class="hint">'+(live()?'可选择多个选项，交卷前可修改。':'选择所有正确选项后，点击「确认答案」。')+'</div>';
  const last=s.at===s.list.length-1;
  const next=q.multi&&!done&&!live()?button('judge','确认答案','btn primary',!selected?'disabled':''):button('next',last?(view==='exam'?(live()?'交卷':'查看成绩'):reading()?'回到首题':'本轮小结'):'下一题'+icon('next'),'btn primary');
