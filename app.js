@@ -81,7 +81,7 @@ function question(s){
    result='<div role="status" class="feedback '+(reading()?'chosen':correct?'right':'bad')+'">'+(reading()?'':correct?'回答正确　':(val?'你的答案 '+val:'未作答')+'　')+'正确答案 <b>'+q.key+'</b></div>';
  }else if(q.multi)result='<div class="hint">'+(live()?'可选择多个选项，交卷前可修改。':'选择所有正确选项后，点击「确认答案」。')+'</div>';
  const last=s.at===s.list.length-1;
- const next=q.multi&&!done&&!live()?button('judge','确认答案','btn primary',!selected?'disabled':''):button('next',last?(view==='exam'?(live()?'交卷':'查看成绩'):'本轮小结'):'下一题'+icon('next'),'btn primary');
+ const next=q.multi&&!done&&!live()?button('judge','确认答案','btn primary',!selected?'disabled':''):button('next',last?(view==='exam'?(live()?'交卷':'查看成绩'):reading()?'回到首题':'本轮小结'):'下一题'+icon('next'),'btn primary');
  return '<article class="card">'+controls()+'<div class="body">'+heading+'<h2 class="stem">'+esc(q.stem).replace(/（\s+）/g,'（　　）')+'</h2><div class="choices">'+choices+'</div>'+result+
  '<div class="actions row">'+button('prev',icon('back')+'上一题','btn',!s.at?'disabled':'')+
  (q.multi&&!done&&!live()?button('next','跳过'):!live()&&!reading()&&view!=='exam'&&done?button('retry',icon('reset')+'重做本题'):button('card',icon('grid')+'答题卡','mobile'))+next+'</div></div></article>';
