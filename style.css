@@ -107,7 +107,7 @@ input{width:100%;background:var(--soft);border:1px solid var(--edge);border-radi
  .tools{gap:8px}.tools svg{width:20px}
  nav{grid-column:1/-1;grid-row:2;height:46px;justify-content:space-between;gap:0}
  nav button{font-size:14px;padding:0 5px}.banner{border-radius:13px;padding:19px 16px;margin:15px 0 13px}
- .banner:after{background-size:auto min(19vw,98%);background-position:right -4vw bottom;mask-image:linear-gradient(90deg,transparent 44%,black 61%)}
+ .banner:after{--h:min(18vw,100%);background-size:auto var(--h);background-position:right -4vw bottom;mask-image:linear-gradient(90deg,transparent max(175px,44%),black 64%),linear-gradient(to top,black calc(var(--h) - 10px),transparent var(--h));mask-composite:intersect}
  h1{font-size:21px;letter-spacing:1px}.meta em{display:none}.meta{font-size:12px;gap:7px;margin-top:6px;text-shadow:0 1px 4px #991324}.meta i{height:10px}
  .bar{padding:13px 14px;min-height:62px;gap:5px}.modes{gap:1px;padding:3px}.modes button{font-size:13px;padding:6px 8px}.modes svg{display:none}
  select{font-size:13px;padding:0 21px 0 6px;height:34px}.select svg{right:4px;top:9px;width:14px}
@@ -122,5 +122,5 @@ input{width:100%;background:var(--soft);border:1px solid var(--edge);border-radi
 @media(max-width:385px){
  .bar{padding-inline:9px}.modes button{padding:6px 5px;font-size:12px}select{font-size:12px}
  .actions .btn{padding:0 9px}.actions button:not(.btn) svg{display:none}.body{padding-inline:12px}
- .meta{font-size:11px;gap:5px}.banner:after{background-position:right -5vw bottom;mask-image:linear-gradient(90deg,transparent 46%,black 63%)}
+ .meta{font-size:11px;gap:5px}.banner:after{background-position:right -5vw bottom}
 }
