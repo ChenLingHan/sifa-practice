@@ -45,7 +45,7 @@
   for(const k of new Set([...Object.keys(a),...Object.keys(b)])){
    if(!same(a[k],b[k]))out[k]=b[k]??null;
   }
-  if(s.mode==='shuffle'&&Object.keys(out).some(k=>k.startsWith('pshuffle')))out.random=s.random;
+  if(s.mode==='shuffle'&&(prev.mode!=='shuffle'||Object.keys(out).some(k=>k.startsWith('pshuffle'))))out.random=s.random;
   return out;
  }
  function merge(remote,pending){
@@ -107,7 +107,7 @@
   if(!user)return;
   const changes=diff(s,prev);
   if(!Object.keys(changes).length)return;
-  const stamp=Math.max(Date.now(),(s._stamp||0)+1);
+  const stamp=Math.max(Date.now()+Math.random(),(s._stamp||0)+1);
   s._stamp=stamp;
   s._pending={...s._pending};
   for(const [k,v] of Object.entries(changes))s._pending[k]=[stamp,v];
@@ -157,7 +157,7 @@
     }
     const next=unpack(doc);
     next._pending={};next.dark=state.dark;
-    next._stamp=Math.max(state._stamp||0,...Object.values(doc).map(v=>Number(v?.[0])||0));
+    next._stamp=Object.values(doc).reduce((t,v)=>Math.max(t,Number(v?.[0])||0),state._stamp||0);
     next._deleted=Object.keys(doc).filter(k=>doc[k]?.[1]===null);
     next._asked=!!state._asked;
     const ask=!next._asked&&hasProgress(guest())&&!dlg.open;
@@ -248,9 +248,14 @@
   if(startup)return startup;
   startup=(async()=>{
    if(!window.supabase)await new Promise((resolve,reject)=>{
-    const tag=document.createElement('script');
-    tag.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0';
-    tag.onload=resolve;tag.onerror=reject;document.head.append(tag);
+    const load=host=>{
+     const tag=document.createElement('script');
+     tag.src=host+'/@supabase/supabase-js@2.121.0';
+     tag.onload=()=>window.supabase?resolve():reject();
+     tag.onerror=()=>host.includes('jsdelivr')?load('https://unpkg.com'):reject();
+     document.head.append(tag);
+    };
+    load('https://cdn.jsdelivr.net/npm');
    });
    client=window.supabase.createClient(endpoint,publishableKey,{auth:{storage,storageKey:authKey,flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}});
    client.auth.onAuthStateChange((event,session)=>{

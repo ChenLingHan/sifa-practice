@@ -193,10 +193,10 @@ function examHub(){
   (rows||'<div class="no-data">'+icon('history')+'<strong>暂无考试记录</strong><span>交卷后可在这里查看成绩和逐题作答</span></div>')+'</section>';
 }
 function deleteRecords(id){
- const previous=state.history;
+ const previous=state.history, pending=state._pending;
  state.history=id===null?[]:previous.filter(e=>e.start!==id);
  persist();
- if(volatile){state.history=previous;return toast('删除未保存，请稍后重试')}
+ if(volatile){state.history=previous;if(syncBridge&&key!==guestKey)state._pending=pending;return toast('删除未保存，请稍后重试')}
  openView('exam');toast(id===null?'考试记录已清空':'已删除该次考试记录');
 }
 function summary(){
