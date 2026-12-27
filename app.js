@@ -22,7 +22,8 @@ const icons = {
 function icon(name) {return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>'}
 const esc = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const Q = window.QUESTIONS.map(([stem,a,b,c,d,key],id)=>({id,stem,opts:[a,b,c,d],key,multi:key.length>1}));
-const ids=Q.map(q=>q.id), letters='ABCD', key='sifa.practice.v1', per=24;
+const ids=Q.map(q=>q.id), letters='ABCD', guestKey='sifa.practice.v1', per=24;
+let key=guestKey, syncBridge=null;
 function shuffle(list){
  const a=list.slice();
  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
@@ -41,11 +42,12 @@ const dlg=$('dialog'), nav={home:'刷题练习',exam:'模拟考试',wrong:'错�
 let lastSaved=JSON.stringify(state);
 function persist(){
  try{
+  if(initialized&&syncBridge)syncBridge.track(state,JSON.parse(lastSaved));
   const data=JSON.stringify(state);
   if(data!==lastSaved||!initialized){localStorage.setItem(key,data);lastSaved=data}
   volatile=false;
  }catch{volatile=true}
- $('footer').textContent=volatile?'当前浏览器无法保存记录，请勿刷新页面':'学习记录仅保存在当前浏览器';
+ $('footer').textContent=volatile?'当前浏览器无法保存记录，请勿刷新页面':syncBridge?.message()||'学习记录仅保存在当前浏览器';
 }
 let initialized=false;
 window.addEventListener('storage',e=>{
@@ -53,6 +55,7 @@ window.addEventListener('storage',e=>{
  const next=JSON.parse(e.newValue);
  if(!Array.isArray(next.history))return;
  state=next;lastSaved=e.newValue;
+ syncBridge?.changed();
  if(examPaper?.end){
   if(!state.history.some(item=>item.start===examPaper.start))examPaper=null;
  }else if(examPaper)examPaper=state.exam;
@@ -133,7 +136,7 @@ function grid(s){
 function render(){
  document.documentElement.classList.toggle('dark',state.dark);
  $('nav').innerHTML=Object.entries(nav).map(([k,t])=>button(k,icon(k)+t,k===view?'active':'',k===view?'aria-current="page"':'')).join('');
- $('.tools button').innerHTML=icon('search');$('.tools button:last-child').innerHTML=icon(state.dark?'sun':'moon');
+ $('.tools button').innerHTML=icon('search');$('.tools [data-go=theme]').innerHTML=icon(state.dark?'sun':'moon');
  const s=session();
  if(view==='exam'&&!s){
   $('#stage').innerHTML=examHub();
@@ -263,6 +266,7 @@ dlg.addEventListener('keydown',e=>{
  }
 });
 function act(a){
+ if(a?.startsWith('cloud-')){syncBridge?.action(a);return}
  const s=session(), id=s?.list[s.at], q=Q[id];
  if(a==='theme'){state.dark=!state.dark;return render()}
  if(a==='close')return dlg.close();

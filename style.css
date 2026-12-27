@@ -185,3 +185,14 @@ mark{background:#ffedba;color:#922117;border-radius:3px;padding:0 1px;font-weigh
  .report,.exam-bar{font-size:13px}.report .btn,.exam-bar .btn{padding-inline:7px}.exam-bar strong svg{display:none}
  .scope button{padding-inline:7px}.query input::placeholder{font-size:12px}
 }
+
+.tools .account[hidden]{display:none}
+.tools .account{width:auto;gap:6px;padding:0 12px;border-radius:20px;background:var(--pale);color:var(--brand);font-weight:600;font-size:14px}
+.account span{max-width:7em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools .account svg{width:18px;height:18px}
+.account[data-pending]::after{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.account-panel .btn{width:100%;justify-content:center;margin-top:12px}
+.account-panel p{line-height:1.8;overflow-wrap:anywhere}
+.account-panel .sync-status{background:var(--soft);padding:12px 16px;border-radius:12px;color:var(--text)}
+@media(max-width:1060px){.tools .account{padding:0 9px}.account span{display:none}}
+@media(max-width:385px){.tools{gap:4px}.tools i{display:none}}
