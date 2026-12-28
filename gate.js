@@ -99,7 +99,7 @@
    window.QUESTIONS=data.questions;
    window.quizAccess={client,user,owner:data.owner,canBind:data.canBind,login,logout};
    await script('app.js?v=9');
-   await script('sync.js?v=9');
+   await script('sync.js?v=10');
    get('gate').remove();
    document.body.classList.remove('locked');
    ready=true;

@@ -226,17 +226,25 @@
  paint();
  function adminPanel(){
   modal('邀请码管理',`
+   <form class="issue">
+    <div class="invite-step">
+     <button type="button" aria-label="减少生成数量" id="amount-down"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+     <input id="amount" type="number" inputmode="numeric" min="1" max="100" value="1" required aria-label="生成数量" title="生成数量（1 至 100）">
+     <button type="button" aria-label="增加生成数量" id="amount-up"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+    </div>
+    <button class="btn primary" aria-label="生成邀请码">生成<span>邀请码</span></button>
+   </form>
    <div id="invite-main">
-    <form class="issue">
-     <label for="amount">生成数量</label><input id="amount" type="number" min="1" max="100" value="1" required>
-     <button class="btn primary">生成邀请码</button>
-     <button id="refresh-codes" type="button">刷新</button>
-    </form>
+    <div class="query">${icon('search')}<input id="invite-search" type="text" enterkeyhint="search" aria-label="搜索邀请码" placeholder="搜索备注、编号、邀请码或末四位" autocomplete="off">
+     <button id="invite-wipe" class="wipe" aria-label="清除搜索" hidden>${icon('close')}</button>
+    </div>
+    <div class="row filters">
+     <div id="invite-filters" class="scope" aria-label="按状态筛选"></div>
+     <button id="refresh-codes" aria-label="刷新邀请码" title="刷新邀请码">${icon('reset')}<span>刷新</span></button>
+    </div>
     <button id="batch-copy" hidden></button>
-    <div id="invite-filters" aria-label="按状态筛选"></div>
-    <input id="invite-search" type="search" aria-label="搜索邀请码" placeholder="搜索备注、编号、邀请码或末四位" autocomplete="off">
-    <div id="tickets"></div>
-    <div class="invite-foot">
+    <div id="tickets" class="results" role="region" aria-label="邀请码列表" tabindex="0"></div>
+    <div class="invite-foot row find-foot">
      <label><input id="mark-visible" type="checkbox">全选当前结果</label>
      <button id="revoke" class="btn" disabled>使选中项失效</button>
     </div>
@@ -246,6 +254,14 @@
   const main=$('#invite-main'),detail=$('#invite-detail'),tickets=$('#tickets'),tip=$('#invite-tip');
   const issue=$('.issue'),batch=$('#batch-copy'),search=$('#invite-search'),filters=$('#invite-filters');
   const revoke=$('#revoke'),all=$('#mark-visible'),selection=new Set();
+  const wipe=$('#invite-wipe'),amount=$('#amount'),plus=$('#amount-up'),minus=$('#amount-down');
+  $('.invite-panel [data-go=close]').before(issue);
+  function step(){
+   minus.disabled=Number(amount.value)<=1;plus.disabled=Number(amount.value)>=100;
+  }
+  minus.onclick=()=>{amount.stepDown();step()};
+  plus.onclick=()=>{amount.stepUp();step()};
+  amount.oninput=step;step();
   const categories=['全部','可用','已激活','已绑定','已失效'];
   const statusOf=r=>r.revokedAt?4:r.bound?3:r.usedAt?2:1;
   const format=code=>code.match(/.{4}/g).join('-');
@@ -258,9 +274,9 @@
   async function copy(text,btn){
    try{
     await navigator.clipboard.writeText(text);
-    const old=btn.textContent;
-    btn.textContent='已复制';btn.disabled=true;
-    setTimeout(()=>{btn.textContent=old;btn.disabled=false},1200);
+    const old=btn.innerHTML;
+    btn.innerHTML=icon('check')+'<span>已复制</span>';btn.disabled=true;
+    setTimeout(()=>{btn.innerHTML=old;btn.disabled=false},1200);
    }catch{say('请选中邀请码，手动复制。')}
   }
   function selectControls(){
@@ -274,6 +290,7 @@
   function draw(reset=false){
    const top=reset?0:tickets.scrollTop;
    if(reset)selection.clear();
+   wipe.hidden=!search.value;
    const term=search.value.trim().toLowerCase();
    const compact=term.replace(/[-\s]/g,'');
    visible=rows.filter(r=>(!filter||filter===statusOf(r))&&(
@@ -282,7 +299,8 @@
    filters.replaceChildren();
    categories.forEach((title,i)=>{
     const n=i?rows.filter(r=>statusOf(r)===i).length:rows.length;
-    const b=make('button',title+' '+n);
+    const b=make('button',title);
+    b.append(make('span',n));b.setAttribute('aria-label',title+' '+n);
     b.setAttribute('aria-pressed',String(filter===i));
     b.onclick=()=>{filter=i;say('');draw(true)};
     filters.append(b);
@@ -305,11 +323,15 @@
     if(r.note)info.append(make('div',r.note,'memo'));
     const tools=make('div','','ticket-tools');
     if(r.code){
-     const b=make('button','复制');
+     const b=make('button','');
+     b.setAttribute('aria-label','复制 #'+r.id);b.title='复制邀请码';
+     b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/></svg><span>复制</span>';
      b.onclick=()=>copy(format(r.code),b);
      tools.append(b);
     }
-    const edit=make('button',r.note?'编辑备注':'添加备注');
+    const edit=make('button',''),editLabel=r.note?'编辑备注':'添加备注';
+    edit.setAttribute('aria-label',editLabel+' #'+r.id);edit.title=editLabel;
+    edit.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-6M10 11l8-8a2.12 2.12 0 0 1 3 3l-8 8-4 1z"/></svg><span>'+editLabel+'</span>';
     edit.onclick=()=>editNote(r);tools.append(edit);
     item.append(box,info,tools);tickets.append(item);
    }
@@ -317,16 +339,17 @@
    selectControls();
   }
   function toggleDetail(on){
-   main.hidden=on;detail.hidden=!on;
+   issue.hidden=on;main.hidden=on;detail.hidden=!on;
    detail.replaceChildren();say('');
   }
   function back(){toggleDetail(false);search.focus({preventScroll:true})}
   function editNote(r){
    toggleDetail(true);
-   detail.innerHTML='<h3></h3><p>仅管理员可见，最多 100 字。清空后保存可删除备注。</p>'+
+   detail.innerHTML='<h3></h3><code class="memo-code"></code><p>仅管理员可见，最多 100 字。留空可清除备注。</p>'+
     '<form><input id="memo" aria-label="邀请码备注" maxlength="100" autocomplete="off" placeholder="例如，姓名或班级">'+
     '<div class="end"><button class="btn" type="button">取消</button><button class="btn primary">保存备注</button></div></form>';
-   detail.querySelector('h3').textContent='备注 · #'+r.id+'  '+labelOf(r);
+   detail.querySelector('h3').textContent=(r.note?'编辑备注':'添加备注')+' · #'+r.id;
+   detail.querySelector('code').textContent=labelOf(r);
    const field=detail.querySelector('input');field.value=r.note;
    detail.querySelector('button').onclick=back;
    detail.querySelector('form').onsubmit=e=>{e.preventDefault();send('note',[r],field.value.trim())};
@@ -348,7 +371,7 @@
   }
   async function send(op,items=[],memo='',quantity=0){
    if(busy)return;
-   busy=true;main.inert=true;detail.inert=true;
+   busy=true;issue.inert=true;main.inert=true;detail.inert=true;
    say(op==='list'?'正在读取…':'正在保存…');
    try{
     const targets=items.map(({id,revision})=>({id,revision}));
@@ -368,8 +391,9 @@
      selection.clear();visible=[];rows=[];recent=[];draw(true);
      say('邀请码状态已改变，本次操作未执行。请点击刷新后重新选择。');
     }else say('操作结果未确认，请刷新列表核对后再试。');
-   }finally{busy=false;main.inert=false;detail.inert=false}
+   }finally{busy=false;issue.inert=false;main.inert=false;detail.inert=false}
   }
+  wipe.onclick=()=>{search.value='';search.oninput();search.focus()};
   search.oninput=()=>{say('');draw(true)};
   all.onchange=()=>{
    selection.clear();
