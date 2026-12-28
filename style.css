@@ -211,19 +211,62 @@ body.locked{display:grid;place-items:center;min-height:100vh;min-height:100svh;p
 #gate-error{color:var(--brand)}
 #redeem{margin-top:20px}
 #redeem label{font-size:14px;font-weight:600}
-#invite,.issue input,.ticket input{background:var(--soft);border:1px solid var(--edge);border-radius:10px;width:100%;padding:10px 12px;min-width:0}
+#invite,.issue input,#memo,#invite-search{background:var(--soft);border:1px solid var(--edge);border-radius:10px;width:100%;padding:10px 12px;min-width:0}
 #invite{height:47px;font-size:16px;margin-top:7px;letter-spacing:.6px}
 #invite:focus,.issue input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--pale)}
 #gate .btn{width:100%;margin-top:15px;height:45px}
 #signout{color:var(--brand);margin:20px auto 0;font-size:14px}
 .divider{display:flex;align-items:center;gap:14px;font-size:13px;color:var(--muted);margin-top:22px}
 .divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--line)}
-.invite-panel{width:min(490px,94vw)}
-.issue,.ticket{display:flex;align-items:center;gap:10px;margin-top:14px}
-.issue input{width:75px}
-.issue .btn,.ticket .btn{flex:none;padding:0 14px}
-.ticket input{font:14px/20px Consolas,monospace;letter-spacing:.15px}
-.ticket small{min-width:30px;color:var(--muted)}
-#tickets{max-height:38dvh;overflow:auto;padding:0 4px 6px}
-#batch-copy{color:var(--brand);font-weight:600;margin:15px 0 0}
-@media(max-width:440px){.ticket{gap:6px}.ticket input{font-size:12px;padding:9px 4px}.ticket .btn{font-size:13px;padding:0 8px}.issue{font-size:14px}.issue .btn{margin-left:auto}.ticket small{display:none}}
+
+.invite-panel{width:min(620px,95vw);max-height:94dvh;padding:22px 24px}
+.invite-panel button:not(.btn){font-size:14px;min-height:32px}
+.issue,.ticket,.ticket-meta,.ticket-tools,.invite-foot,.invite-foot label,#invite-filters{display:flex;align-items:center;gap:10px}
+.issue{margin:16px 0 12px}
+.issue input{width:78px;padding:7px 10px}
+.issue .btn,.invite-foot .btn{height:38px;padding:0 14px;font-size:14px}
+#refresh-codes{margin-left:auto}
+#batch-copy,.ticket-tools button{color:var(--brand);font-weight:550}
+#invite-filters{gap:4px;margin:10px 0;flex-wrap:wrap}
+#invite-filters button{background:var(--soft);border-radius:8px;flex:auto;white-space:nowrap;padding:0 6px}
+#invite-filters button[aria-pressed=true]{background:var(--pale);color:var(--brand);font-weight:650}
+#invite-search{padding:8px 12px;margin-bottom:6px}
+#tickets{max-height:clamp(145px,calc(88dvh - 334px),480px);overflow:auto;padding-right:4px;overscroll-behavior:contain}
+.ticket{padding:12px 2px;border-bottom:1px solid var(--line);gap:14px}
+.ticket:has(:checked){background:var(--pale)}
+.ticket input,.invite-foot input{margin:0;width:17px;height:17px;flex:none;accent-color:var(--brand);cursor:pointer}
+.ticket input:disabled{cursor:default}
+.ticket-info{flex:1;min-width:0}
+.ticket-meta{font-size:12px;color:var(--muted);gap:8px}
+.ticket-meta span:nth-child(2){padding:1px 7px;border-radius:6px;background:var(--soft)}
+.ticket-meta .state-1{color:var(--green);background:var(--mint)!important}
+.ticket-meta .state-2,.ticket-meta .state-3{color:var(--text)}
+.ticket-meta .state-4{color:var(--brand);background:var(--pale)!important}
+.ticket code{display:block;font:15px/1.6 Consolas,monospace;user-select:all;overflow-wrap:anywhere}
+.ticket .memo{color:var(--text);font-size:14px;overflow-wrap:anywhere}
+.ticket-tools{gap:18px;flex:none}
+.ticket-tools button:first-child:not(:only-child){color:var(--muted)}
+.invite-foot{justify-content:space-between;padding-top:12px;border-top:1px solid var(--edge)}
+.invite-foot label{cursor:pointer;font-size:14px}
+#revoke{color:var(--brand);border-color:var(--brand)}
+#invite-detail{margin-top:20px}
+#invite-detail h3{display:block;overflow-wrap:anywhere}
+#invite-detail p{margin:12px 0}
+#invite-detail ul{max-height:32dvh;padding:8px 14px;overflow:auto;background:var(--soft);border-radius:10px;list-style:none}
+#invite-detail li{padding:6px 0;overflow-wrap:anywhere}
+#invite-detail .end{margin-top:17px}
+#invite-tip,.no-invites{color:var(--muted);text-align:center;font-size:14px}
+#invite-tip:not(:empty){margin-top:10px;color:var(--brand)}
+.no-invites{padding:35px 0}
+@media(max-width:520px){
+ .invite-panel{padding:16px 13px}
+ .issue,.invite-foot,.ticket{gap:7px}
+ .issue input{width:58px;padding:7px}
+ .ticket-tools{flex-direction:column;gap:0}
+ .ticket code{font-size:13px}
+ .invite-foot .btn,.issue .btn{padding:0 9px;font-size:13px}
+ #invite-filters button{font-size:12px;padding:0 4px}
+ .invite-panel .ticket-tools button{font-size:13px}
+ .invite-foot label,.issue label{font-size:13px}
+ #invite-search,#memo{font-size:16px}
+}

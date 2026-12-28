@@ -59,7 +59,7 @@ window.addEventListener('storage',e=>{
  if(examPaper?.end){
   if(!state.history.some(item=>item.start===examPaper.start))examPaper=null;
  }else if(examPaper)examPaper=state.exam;
- if(dlg.open&&!dlg.classList.contains('finder'))dlg.close();
+ if(dlg.open&&!dlg.classList.contains('finder')&&!dlg.classList.contains('invite-panel'))dlg.close();
  page=null;render();
 });
 function toast(t){$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2300)}

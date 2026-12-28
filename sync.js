@@ -112,7 +112,7 @@
  function replace(next,reset=false){
   state=next;initialized=false;page=null;
   if(reset){
-   if(dlg.open)dlg.close();
+   if(dlg.open&&!dlg.classList.contains('invite-panel'))dlg.close();
    view=state.exam?'exam':'home';examPaper=state.exam;review=null;
   }else if(view==='exam'&&examPaper){
    examPaper=examPaper.end?state.history.find(e=>e.start===examPaper.start):state.exam;
@@ -159,7 +159,7 @@
     const ask=!next._asked&&hasProgress(guest())&&!dlg.open;
     if(ask)next._asked=true;
     if(!loaded||dirty()||!same(flat(next),flat(state))||ask||!same(state._deleted,next._deleted)){
-     if(loaded&&dlg.open&&!dlg.classList.contains('account-panel')&&!dlg.classList.contains('finder')&&!same(flat(next),flat(state)))dlg.close();
+     if(loaded&&dlg.open&&!dlg.classList.contains('account-panel')&&!dlg.classList.contains('finder')&&!dlg.classList.contains('invite-panel')&&!same(flat(next),flat(state)))dlg.close();
      replace(next,!loaded&&!hasProgress(state));
     }
     loaded=true;
@@ -225,48 +225,161 @@
  syncBridge={message,track,action,changed:()=>{if(user){paint();schedule()}}};
  paint();
  function adminPanel(){
-  modal('邀请码管理','<p>每人发一个码。激活后邀请码自动作废，原浏览器和绑定的账号可以继续使用。</p>'+
-   '<form class="issue"><label for="amount">生成数量</label><input id="amount" type="number" min="1" max="100" value="1" required><button class="btn primary">生成邀请码</button></form>'+
-   '<p id="counts" role="status">正在读取…</p><button id="batch-copy" hidden></button><div id="tickets"></div>','invite-panel');
-  const issue=$('.issue'),counts=$('#counts'),tickets=$('#tickets'),batch=$('#batch-copy');
-  async function copy(text,button){
+  modal('邀请码管理',`
+   <div id="invite-main">
+    <form class="issue">
+     <label for="amount">生成数量</label><input id="amount" type="number" min="1" max="100" value="1" required>
+     <button class="btn primary">生成邀请码</button>
+     <button id="refresh-codes" type="button">刷新</button>
+    </form>
+    <button id="batch-copy" hidden></button>
+    <div id="invite-filters" aria-label="按状态筛选"></div>
+    <input id="invite-search" type="search" aria-label="搜索邀请码" placeholder="搜索备注、编号、邀请码或末四位" autocomplete="off">
+    <div id="tickets"></div>
+    <div class="invite-foot">
+     <label><input id="mark-visible" type="checkbox">全选当前结果</label>
+     <button id="revoke" class="btn" disabled>使选中项失效</button>
+    </div>
+   </div>
+   <section id="invite-detail" hidden></section>
+   <div id="invite-tip" role="status"></div>`,'invite-panel');
+  const main=$('#invite-main'),detail=$('#invite-detail'),tickets=$('#tickets'),tip=$('#invite-tip');
+  const issue=$('.issue'),batch=$('#batch-copy'),search=$('#invite-search'),filters=$('#invite-filters');
+  const revoke=$('#revoke'),all=$('#mark-visible'),selection=new Set();
+  const categories=['全部','可用','已激活','已绑定','已失效'];
+  const statusOf=r=>r.revokedAt?4:r.bound?3:r.usedAt?2:1;
+  const format=code=>code.match(/.{4}/g).join('-');
+  const labelOf=r=>r.code?format(r.code):r.suffix?'尾号 '+r.suffix:'编号 #'+r.id;
+  let rows=[],visible=[],filter=0,busy=false,recent=[];
+  function say(msg){tip.textContent=msg}
+  function make(tag,text,cls=''){
+   const el=document.createElement(tag);el.className=cls;el.textContent=text;return el;
+  }
+  async function copy(text,btn){
    try{
     await navigator.clipboard.writeText(text);
-    const old=button.textContent;
-    button.textContent='已复制';button.disabled=true;
-    setTimeout(()=>{button.textContent=old;button.disabled=false},1400);
-   }catch{counts.textContent='请选中邀请码，手动复制。'}
+    const old=btn.textContent;
+    btn.textContent='已复制';btn.disabled=true;
+    setTimeout(()=>{btn.textContent=old;btn.disabled=false},1200);
+   }catch{say('请选中邀请码，手动复制。')}
   }
-  async function list(amount){
-   const submit=issue.querySelector('button');
-   submit.disabled=true;batch.hidden=true;
+  function selectControls(){
+   const count=selection.size,eligible=visible.filter(r=>!r.revokedAt).length;
+   all.disabled=eligible===0;
+   all.checked=count>0&&count===eligible;
+   all.indeterminate=count>0&&count<eligible;
+   revoke.disabled=!count;
+   revoke.textContent=count?'使选中的 '+count+' 项失效':'使选中项失效';
+  }
+  function draw(reset=false){
+   const top=reset?0:tickets.scrollTop;
+   if(reset)selection.clear();
+   const term=search.value.trim().toLowerCase();
+   const compact=term.replace(/[-\s]/g,'');
+   visible=rows.filter(r=>(!filter||filter===statusOf(r))&&(
+    r.note.toLowerCase().includes(term)||('#'+r.id).includes(term)||
+    (compact&&(r.code||r.suffix||'').toLowerCase().includes(!r.code&&/^[0-9a-f]{20}$/.test(compact)?compact.slice(-4):compact))));
+   filters.replaceChildren();
+   categories.forEach((title,i)=>{
+    const n=i?rows.filter(r=>statusOf(r)===i).length:rows.length;
+    const b=make('button',title+' '+n);
+    b.setAttribute('aria-pressed',String(filter===i));
+    b.onclick=()=>{filter=i;say('');draw(true)};
+    filters.append(b);
+   });
+   const fresh=rows.filter(r=>recent.includes(r.id)&&r.code);
+   batch.hidden=!fresh.length;
+   batch.textContent='复制本批可用的 '+fresh.length+' 个邀请码';
+   batch.onclick=()=>copy(fresh.map(r=>format(r.code)).join('\n'),batch);
    tickets.replaceChildren();
-   try{
-    const {data,error}=await client.rpc('manage_invites',{amount});
-    if(error)throw error;
-    const available=data.available.map(({id,code})=>({id,code:code.match(/.{4}/g).join('-')}));
-    counts.textContent='可用 '+available.length+' 个　已使用 '+data.used+' 个　已绑定 '+data.bound+' 个';
-    if(amount){
-     batch.textContent='复制本次生成的 '+amount+' 个邀请码';
-     batch.onclick=()=>copy(available.slice(0,amount).map(o=>o.code).join('\n'),batch);
-     batch.hidden=false;
+   if(!visible.length)tickets.append(make('p',rows.length?'没有符合条件的邀请码':'暂无邀请码，生成后即可复制给同学。','no-invites'));
+   for(const r of visible){
+    const item=make('div','','ticket'),box=document.createElement('input');
+    box.type='checkbox';box.disabled=!!r.revokedAt;box.checked=selection.has(r.id);
+    box.setAttribute('aria-label','选择 #'+r.id);
+    box.onchange=()=>{box.checked?selection.add(r.id):selection.delete(r.id);selectControls()};
+    const info=make('div','','ticket-info'),meta=make('div','','ticket-meta');
+    meta.append(make('span','#'+r.id),make('span',categories[statusOf(r)],'state-'+statusOf(r)));
+    if(r.usedAt||r.revokedAt)meta.append(make('span',new Date(r.revokedAt||r.usedAt).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})));
+    info.append(meta,make('code',labelOf(r)));
+    if(r.note)info.append(make('div',r.note,'memo'));
+    const tools=make('div','','ticket-tools');
+    if(r.code){
+     const b=make('button','复制');
+     b.onclick=()=>copy(format(r.code),b);
+     tools.append(b);
     }
-    if(!available.length)counts.textContent+='。生成后即可复制给同学。';
-    for(const {id,code} of available){
-     const row=document.createElement('div');
-     row.className='ticket';
-     row.innerHTML='<small></small><input readonly aria-label="可用邀请码"><button class="btn">复制</button>';
-     row.firstChild.textContent='#'+id;
-     const field=row.querySelector('input');
-     field.value=code;field.onclick=()=>field.select();
-     row.lastChild.onclick=()=>copy(code,row.lastChild);
-     tickets.append(row);
-    }
-   }catch{counts.textContent='操作未确认，请重新打开管理页查看可用邀请码。'}
-   finally{submit.disabled=false}
+    const edit=make('button',r.note?'编辑备注':'添加备注');
+    edit.onclick=()=>editNote(r);tools.append(edit);
+    item.append(box,info,tools);tickets.append(item);
+   }
+   tickets.scrollTop=top;
+   selectControls();
   }
-  issue.onsubmit=e=>{e.preventDefault();list(Number($('#amount').value))};
-  list(0);
+  function toggleDetail(on){
+   main.hidden=on;detail.hidden=!on;
+   detail.replaceChildren();say('');
+  }
+  function back(){toggleDetail(false);search.focus({preventScroll:true})}
+  function editNote(r){
+   toggleDetail(true);
+   detail.innerHTML='<h3></h3><p>仅管理员可见，最多 100 字。清空后保存可删除备注。</p>'+
+    '<form><input id="memo" aria-label="邀请码备注" maxlength="100" autocomplete="off" placeholder="例如，姓名或班级">'+
+    '<div class="end"><button class="btn" type="button">取消</button><button class="btn primary">保存备注</button></div></form>';
+   detail.querySelector('h3').textContent='备注 · #'+r.id+'  '+labelOf(r);
+   const field=detail.querySelector('input');field.value=r.note;
+   detail.querySelector('button').onclick=back;
+   detail.querySelector('form').onsubmit=e=>{e.preventDefault();send('note',[r],field.value.trim())};
+   field.focus();field.select();
+  }
+  function confirmRevoke(){
+   const selected=visible.filter(r=>!r.revokedAt&&selection.has(r.id));
+   if(!selected.length)return;
+   if(selected.length>500)return say('一次最多处理 500 条，请缩小筛选范围。');
+   toggleDetail(true);
+   detail.innerHTML='<h3>确认将这 '+selected.length+' 个邀请码设为失效？</h3>'+
+    '<p>此操作不可撤销。原浏览器和绑定的 GitHub 账号将失去访问权限，学习记录和备注会保留。恢复访问需要新邀请码。</p>'+
+    '<ul></ul><div class="end"><button class="btn">取消</button><button class="btn primary">确认失效</button></div>';
+   const list=detail.querySelector('ul');
+   for(const r of selected)list.append(make('li','#'+r.id+' · '+categories[statusOf(r)]+' · '+labelOf(r)+(r.note?' · '+r.note:'')));
+   detail.querySelector('button').onclick=back;
+   detail.querySelector('.primary').onclick=()=>send('revoke',selected);
+   detail.querySelector('button').focus();
+  }
+  async function send(op,items=[],memo='',quantity=0){
+   if(busy)return;
+   busy=true;main.inert=true;detail.inert=true;
+   say(op==='list'?'正在读取…':'正在保存…');
+   try{
+    const targets=items.map(({id,revision})=>({id,revision}));
+    const {data,error}=await client.rpc('invite_admin',{op,targets,memo,quantity});
+    if(error)throw error;
+    if(!main.isConnected)return;
+    rows=data.items;
+    if(op==='generate'){filter=0;search.value='';recent=data.generated}
+    toggleDetail(false);
+    draw(true);
+    if(op==='note')say(memo?'备注已保存':'备注已清除');
+    if(op==='revoke')say('已将 '+items.length+' 个邀请码设为失效');
+   }catch(err){
+    if(!main.isConnected)return;
+    if(err.code==='P4001'){
+     toggleDetail(false);
+     selection.clear();visible=[];rows=[];recent=[];draw(true);
+     say('邀请码状态已改变，本次操作未执行。请点击刷新后重新选择。');
+    }else say('操作结果未确认，请刷新列表核对后再试。');
+   }finally{busy=false;main.inert=false;detail.inert=false}
+  }
+  search.oninput=()=>{say('');draw(true)};
+  all.onchange=()=>{
+   selection.clear();
+   if(all.checked)for(const r of visible)if(!r.revokedAt)selection.add(r.id);
+   draw();
+  };
+  issue.onsubmit=e=>{e.preventDefault();send('generate',[],'',Number($('#amount').value))};
+  $('#refresh-codes').onclick=()=>send('list');
+  revoke.onclick=confirmRevoke;
+  send('list');
  }
  switchUser(access.user);
  window.addEventListener('online',()=>schedule(0));

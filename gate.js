@@ -50,6 +50,25 @@
   if(error)throw error;
   location.replace(site);
  }
+ // Recheck open sessions without fetching the questions a second time.
+ function monitorAccess(){
+  let checking=false;
+  async function check(){
+   if(checking||document.hidden)return;
+   checking=true;
+   try{
+    const {data,error}=await client.rpc('quiz_access',{device,fetch_bank:false});
+    if(!error&&data&&(!data.allowed||(user&&!data.member))){
+     try{sessionStorage.setItem(guestKey+'.expired','1')}catch{}
+     location.replace(site);
+    }
+   }catch{/* Retry on reconnect. Keep unsynced answers on this device. */}
+   finally{checking=false}
+  }
+  window.addEventListener('online',check);
+  document.addEventListener('visibilitychange',check);
+  setInterval(check,30000);
+ }
  async function authorize(invite='',link=false){
   if(busy)return;
   setBusy(true);error('');
@@ -63,7 +82,11 @@
     message(user?'激活后将同时绑定 GitHub 账号 '+name+'。请确认这是你自己的账号。':'首次使用请输入邀请码。激活后可在此浏览器直接进入，绑定 GitHub 后还能换设备使用。');
     show('redeem');show('login-options',!user);
     get('activate').textContent=user?'激活并绑定账号':'验证并进入';
-    if(invite)error('邀请码无效或已使用，请检查后重试。');
+    if(invite)error('邀请码无效、已使用或已失效，请检查后重试。');
+    else try{
+     if(sessionStorage.getItem(guestKey+'.expired'))error('访问权限已失效，请向管理员申请新的邀请码。');
+     sessionStorage.removeItem(guestKey+'.expired');
+    }catch{}
     return;
    }
    if(user&&!data.member){
@@ -75,11 +98,12 @@
    if(!Array.isArray(data.questions)||data.questions.length!==304)throw Error('bank');
    window.QUESTIONS=data.questions;
    window.quizAccess={client,user,owner:data.owner,canBind:data.canBind,login,logout};
-   await script('app.js?v=8');
-   await script('sync.js?v=8');
+   await script('app.js?v=9');
+   await script('sync.js?v=9');
    get('gate').remove();
    document.body.classList.remove('locked');
    ready=true;
+   if(!data.owner)monitorAccess();
   }catch{
    message('暂时无法完成验证。请检查网络后重试，已激活的设备可直接重新连接。');
    show('retry');
