@@ -1,11 +1,7 @@
 'use strict';
 (()=>{
- const site='https://chenlinghan.github.io/sifa-practice/';
- const endpoint='https://bxtmyxqepoofqnzyqyzl.supabase.co';
- const publishableKey='sb_publishable_0lgCLkS9Ki9UsFgTYPbj7g_vJmPDLwW';
- if(location.origin+location.pathname!==site)return;
- const authKey=guestKey+'.auth',account=$('.account');
- let client,user=null,status='',delay,running=false,again=false,epoch=0,loaded=false;
+ const access=window.quizAccess,account=$('.account');
+ let client=access.client,user=null,status='',delay,running=false,again=false,epoch=0,loaded=false;
  const dirty=()=>!!Object.keys(state._pending||{}).length;
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const message=()=>user?status:'游客模式 · 学习记录仅保存在当前浏览器';
@@ -190,9 +186,9 @@
   if(user)schedule(0);
  }
  function menu(){
-  if(!user)return modal('登录思法刷题','<p>登录后，在手机和电脑之间同步练习进度、收藏、错题和模拟考试。你可以选择是否合并本机游客记录。</p>'+button('cloud-login','使用 GitHub 登录','btn primary'),'account-panel');
+  if(!user)return modal('本机已激活',access.canBind?'<p>绑定自己的 GitHub 账号，换设备后登录即可进入。每个邀请码只能绑定一个账号。</p>'+button('cloud-login','登录并绑定 GitHub','btn primary'):'<p>此设备已经绑定 GitHub。登录原账号即可同步学习记录。</p>'+button('cloud-login','使用 GitHub 登录','btn primary'),'account-panel');
   modal('我的账号','<p>GitHub · '+esc(String(user.user_metadata?.user_name||'已登录'))+'</p><p class="sync-status">'+esc(status)+'</p>'+
-   button('cloud-sync','立即同步','btn primary')+(hasProgress(guest())?button('cloud-offer','合并本机游客记录','btn'):'')+
+   button('cloud-sync','立即同步','btn primary')+(access.owner?button('cloud-admin','邀请码管理','btn'):'')+(hasProgress(guest())?button('cloud-offer','合并本机游客记录','btn'):'')+
    button('cloud-exit','退出登录','btn'),'account-panel');
  }
  function importGuest(){
@@ -211,6 +207,7 @@
  }
  async function action(a){
   if(a==='cloud-menu')return menu();
+  if(a==='cloud-admin'&&access.owner)return adminPanel();
   if(a==='cloud-sync')return sync();
   dlg.close();
   if(a==='cloud-offer')return offer();
@@ -219,64 +216,59 @@
   try{
    if(a==='cloud-login'){
     if(volatile)return toast('请允许浏览器保存数据后再登录');
-    await boot();
-    const {error}=await client.auth.signInWithOAuth({provider:'github',options:{redirectTo:site}});
-    if(error)throw error;
+    await access.login();
    }else if(user){
-    const {error}=await client.auth.signOut({scope:'local'});
-    if(error)throw error;
-    switchUser(null);toast('已切换到游客模式');
+    await access.logout();
    }
   }catch{toast(user?'无法退出，请联网重试':'无法连接登录服务，请重试')}
  }
  syncBridge={message,track,action,changed:()=>{if(user){paint();schedule()}}};
  paint();
- // Never copy GitHub provider tokens into persistent storage or study data.
- const storage={
-  getItem:k=>localStorage.getItem(k),removeItem:k=>localStorage.removeItem(k),
-  setItem(k,v){
-   if(k===authKey){
-    const session=JSON.parse(v);
-    delete session.provider_token;delete session.provider_refresh_token;
-    v=JSON.stringify(session);
-   }
-   localStorage.setItem(k,v);
+ function adminPanel(){
+  modal('邀请码管理','<p>每人发一个码。激活后邀请码自动作废，原浏览器和绑定的账号可以继续使用。</p>'+
+   '<form class="issue"><label for="amount">生成数量</label><input id="amount" type="number" min="1" max="100" value="1" required><button class="btn primary">生成邀请码</button></form>'+
+   '<p id="counts" role="status">正在读取…</p><button id="batch-copy" hidden></button><div id="tickets"></div>','invite-panel');
+  const issue=$('.issue'),counts=$('#counts'),tickets=$('#tickets'),batch=$('#batch-copy');
+  async function copy(text,button){
+   try{
+    await navigator.clipboard.writeText(text);
+    const old=button.textContent;
+    button.textContent='已复制';button.disabled=true;
+    setTimeout(()=>{button.textContent=old;button.disabled=false},1400);
+   }catch{counts.textContent='请选中邀请码，手动复制。'}
   }
- };
- let startup;
- async function boot(){
-  if(startup)return startup;
-  startup=(async()=>{
-   if(!window.supabase)await new Promise((resolve,reject)=>{
-    const load=host=>{
-     const tag=document.createElement('script');
-     tag.src=host+'/@supabase/supabase-js@2.121.0';
-     tag.onload=()=>window.supabase?resolve():reject();
-     tag.onerror=()=>host.includes('jsdelivr')?load('https://unpkg.com'):reject();
-     document.head.append(tag);
-    };
-    load('https://cdn.jsdelivr.net/npm');
-   });
-   client=window.supabase.createClient(endpoint,publishableKey,{auth:{storage,storageKey:authKey,flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}});
-   client.auth.onAuthStateChange((event,session)=>{
-    if(event==='SIGNED_IN'||event==='SIGNED_OUT'||event==='INITIAL_SESSION')switchUser(session?.user);
-   });
-   const code=new URLSearchParams(location.search).get('code');
-   if(code){
-    const {data,error}=await client.auth.exchangeCodeForSession(code);
-    history.replaceState(null,'',site);
+  async function list(amount){
+   const submit=issue.querySelector('button');
+   submit.disabled=true;batch.hidden=true;
+   tickets.replaceChildren();
+   try{
+    const {data,error}=await client.rpc('manage_invites',{amount});
     if(error)throw error;
-    switchUser(data.user);
-   }
-  })();
-  try{await startup}catch(e){startup=null;throw e}
+    const available=data.available.map(({id,code})=>({id,code:code.match(/.{4}/g).join('-')}));
+    counts.textContent='可用 '+available.length+' 个　已使用 '+data.used+' 个　已绑定 '+data.bound+' 个';
+    if(amount){
+     batch.textContent='复制本次生成的 '+amount+' 个邀请码';
+     batch.onclick=()=>copy(available.slice(0,amount).map(o=>o.code).join('\n'),batch);
+     batch.hidden=false;
+    }
+    if(!available.length)counts.textContent+='。生成后即可复制给同学。';
+    for(const {id,code} of available){
+     const row=document.createElement('div');
+     row.className='ticket';
+     row.innerHTML='<small></small><input readonly aria-label="可用邀请码"><button class="btn">复制</button>';
+     row.firstChild.textContent='#'+id;
+     const field=row.querySelector('input');
+     field.value=code;field.onclick=()=>field.select();
+     row.lastChild.onclick=()=>copy(code,row.lastChild);
+     tickets.append(row);
+    }
+   }catch{counts.textContent='操作未确认，请重新打开管理页查看可用邀请码。'}
+   finally{submit.disabled=false}
+  }
+  issue.onsubmit=e=>{e.preventDefault();list(Number($('#amount').value))};
+  list(0);
  }
- const resume=()=>boot().catch(()=>toast('登录服务暂不可用，当前使用游客模式'));
- try{
-  if(/[?#&]error=/.test(location.href)){history.replaceState(null,'',site);toast('登录未完成，可重新尝试')}
-  if(localStorage.getItem(authKey)||new URLSearchParams(location.search).has('code'))resume();
- }catch{}
- window.addEventListener('storage',e=>{if(e.key===authKey&&e.newValue&&!client)resume()});
+ switchUser(access.user);
  window.addEventListener('online',()=>schedule(0));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden||dirty())schedule(0)});
  setInterval(()=>{if(!document.hidden&&user&&!running)sync()},60000);

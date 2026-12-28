@@ -1,12 +1,12 @@
 // Run with node tests/sync.cjs from the repository root. No network or credentials.
 const fs=require('node:fs');
-const load=name=>fs.readFileSync(name.replace(/^srcquestions/,'questions'),'utf8');
+const load=name=>fs.readFileSync(name.trim(),'utf8');
 const run=async ()=>{
  const el={classList:{toggle(){},contains(){return false}},showModal(){this.open=true},close(){this.open=false},addEventListener(){},setAttribute(){},toggleAttribute(){},getBoundingClientRect(){return {top:0}}};
- const win={addEventListener(){},scrollTo(){}},document={documentElement:el,addEventListener(){},querySelector(){return el}};
+ const win={quizAccess:{client:null,user:null},addEventListener(){},scrollTo(){}},document={documentElement:el,addEventListener(){},querySelector(){return el}};
  const store=new Map(),ls={setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)};
  const loc={origin:'https://chenlinghan.github.io',pathname:'/sifa-practice/',search:'',href:''};
- const fn=new Function('window','document','location','localStorage','setTimeout','clearTimeout','setInterval','URLSearchParams','navigator',load('srcquestions.js')+'\n'+load('app.js')+'\n'+load('sync.js').replace('const resume=','window.testing={flat,merge,diff,unpack,sync,switchUser,importGuest,bind:c=>client=c,get:()=>state,act,dirty};const resume='));
+ const fn=new Function('window','document','location','localStorage','setTimeout','clearTimeout','setInterval','URLSearchParams','navigator','window.QUESTIONS=Array.from({length:304},(_,i)=>[String(i),"a","b","c","d",i<191?"D":"AC"]);'+'\n'+load('app.js')+'\n'+load('sync.js').replace(' switchUser(access.user);','window.testing={flat,merge,diff,unpack,sync,switchUser,importGuest,bind:c=>client=c,get:()=>state,act,dirty};const resume='));
  fn(win,document,loc,ls,()=>{},()=>{},()=>{},class{has(){return false}},{onLine:true});
  const {flat,merge,diff,unpack,sync,switchUser,importGuest,bind,get,act,dirty}=win.testing;
  let offline=false,db=null,writes=0,conflict=false;

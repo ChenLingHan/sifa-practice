@@ -7,13 +7,33 @@
 <meta name="description" content="思想道德与法治期末复习，304 道客观题，支持单选、多选、错题重练和模拟考试。">
 <meta name="robots" content="noindex,nofollow">
 <link rel="icon" href="logo.svg?v=3">
-<link rel="stylesheet" href="style.css?v=7">
-<script defer src="questions.js"></script>
-<script defer src="app.js?v=7"></script>
+<link rel="stylesheet" href="style.css?v=8">
+
 <meta name="referrer" content="no-referrer">
-<script defer src="sync.js?v=7"></script>
+<script defer src="gate.js?v=8"></script>
 </head>
-<body>
+<body class="locked">
+<section id="gate" class="card" aria-labelledby="gate-title">
+ <div class="gate-art"><div class="brand"><img src="logo.svg?v=3" width="34" height="34" alt="">思法刷题</div></div>
+ <div class="gate-body">
+  <h1 id="gate-title">思想道德与法治</h1>
+  <p id="gate-info">正在验证访问权限…</p>
+  <form id="redeem" hidden>
+   <label for="invite">邀请码</label>
+   <input id="invite" name="invite" placeholder="输入你收到的一次性邀请码" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" required>
+   <button type="submit" class="btn primary" id="activate">验证并进入</button>
+  </form>
+  <button class="btn primary" id="bind" hidden>确认绑定并进入</button>
+  <p id="gate-error" role="alert" hidden></p>
+  <button class="btn" id="retry" hidden>重新连接</button>
+  <div id="login-options" hidden>
+   <div class="divider">已绑定账号</div>
+   <button class="btn" id="github">使用 GitHub 登录</button>
+  </div>
+  <button id="signout" hidden>退出当前账号</button>
+  <noscript>请启用 JavaScript 后继续。</noscript>
+ </div>
+</section>
 <header><div class="wrap top">
 <button class="brand" data-go="home"><img src="logo.svg?v=3" alt="" width="36" height="36">思法刷题</button>
 <nav aria-label="主导航"></nav>
